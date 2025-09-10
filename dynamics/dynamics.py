@@ -1173,3 +1173,67 @@ class MultiVehicleCollision(Dynamics):
             'y_axis_idx': 1,
             'z_axis_idx': 6,
         }
+
+class PlanarRobot(Dynamics):
+    def __init__(self, goalR: float,set_mode: str):
+        self.goalR = goalR
+        super().__init__(
+            loss_type='brt_hjivi',
+            set_mode=set_mode,
+            state_dim=3,
+            input_dim=4,
+            control_dim=1,
+            disturbance_dim=0,
+            state_mean=[0.0, 0.0,0.0],
+            state_var=[1.0, 1.0, 1.0],
+            value_mean=0.25,
+            value_var=0.5,
+            value_normto=0.02,
+            deepreach_model="exact",
+        )
+
+    def state_test_range(self):
+        return [
+            [-1.0, 1.0],
+            [-1.0, 1.0],
+            [0.0, 0.0],
+        ]
+
+    def equivalent_wrapped_state(self, state):
+        return torch.clone(state)
+
+    def dsdt(self, state, control, disturbance):
+        theta = control[..., 0]
+        ds = torch.zeros_like(state)
+        ds[..., 0]= torch.cos(theta)
+        ds[..., 1] = torch.sin(theta)
+        ds[..., 2] = 0.0
+        return ds
+
+    def boundary_fn(self, state):
+        px, py = state[..., 0], state[..., 1]
+        return torch.sqrt(px**2+py**2) - self.goalR
+    
+    def hamiltonian(self, state, dvds):
+        return torch.sqrt(dvds[..., 0]**2 + dvds[..., 1]**2)
+
+    def optimal_control(self, state, dvds):
+        return torch.zeros(state.shape[0], 1, device=state.device)
+
+    def optimal_disturbance(self, state, dvds):
+        return 0
+    
+    def sample_target_state(self, num_samples):
+        raise NotImplementedError
+
+    def cost_fn(self, state_traj):
+        return torch.min(self.boundary_fn(state_traj), dim=-1).values
+
+    def plot_config(self):
+        return {
+            'state_slices': [0.0,0.0,0.0],
+            'state_labels': ['px', 'py','z'],
+            'x_axis_idx': 0,
+            'y_axis_idx': 1,
+            'z_axis_idx': 2,
+        }
